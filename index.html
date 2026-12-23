@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Sabina: One Life</title>
+<style>
+html,body{margin:0;height:100%;background:#241445;display:flex;align-items:center;justify-content:center;overflow:hidden}
+canvas{width:min(100vw,56.25vh);height:min(100vh,177.78vw);touch-action:none;user-select:none}
+</style>
+</head>
+<body>
+<canvas id="c" width="360" height="640"></canvas>
+<script>onerror=(m,s,l)=>document.body.insertAdjacentHTML('afterbegin','<p style="position:fixed;top:0;color:#fff">'+m+' (line '+l+')</p>')</script>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),W=360,H=640;
+const R=(a,b)=>a+Math.random()*(b-a), I=n=>Math.floor(Math.random()*n);
+const hit=(a,b,c,d,r)=>Math.hypot(a-c,b-d)<r;
+let state='title',n=0,L,px=180,py=540,down=false,keys={},clock=0;
+
+function box(a,b,w,h,col){x.fillStyle=col;x.fillRect(a,b,w,h)}
+function text(s,a,b,size=20,col='#fff'){x.fillStyle=col;x.font=`bold ${size}px "Trebuchet MS",sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(s,a,b)}
+function em(e,a,b,size=36){x.font=size+'px serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle='#000';x.fillText(e,a,b)}
+function sabina(a,b){em('👧',a,b,38)}
+function die(why){state='dead';L.why=why}
+function win(){state=n===9?'podium':'clear'}
+function follow(dt){
+  const s=300*dt;
+  if(keys.ArrowLeft)px-=s; if(keys.ArrowRight)px+=s;
+  if(keys.ArrowUp)py-=s; if(keys.ArrowDown)py+=s;
+  px=Math.max(20,Math.min(340,px)); py=Math.max(90,Math.min(610,py));
+}
+
+const levels=[
+{name:'Piano Panic',tip:'Drag to dodge the falling pianos for 15 seconds.',bg:'#5b3f8c',
+ init(){this.t=15;this.a=[];this.w=0},
+ update(dt){follow(dt);this.t-=dt;this.w-=dt;
+  if(this.w<0){this.w=.38;this.a.push({x:R(20,340),y:-30,v:R(230,330)})}
+  for(const o of this.a){o.y+=o.v*dt;if(hit(px,py,o.x,o.y,34))die('Flattened by a piano.')}
+  if(this.t<=0)win()},
+ draw(){this.a.forEach(o=>em('🎹',o.x,o.y,44));sabina(px,py);text(Math.ceil(this.t)+'s',180,60)}},
+
+{name:'Red Light, Green Duck',tip:'Hold to run. LET GO before the duck looks at you!',bg:'#3f8c63',
+ init(){this.y=560;this.t=2;this.look=0;this.g=0},
+ update(dt){this.t-=dt;
+  if(this.t<0){this.look=(this.look+1)%3;this.t=[R(1.2,2.5),.6,R(1,1.8)][this.look];this.g=.25}
+  const run=down||keys[' ']||keys.ArrowUp;
+  if(this.look===2){this.g-=dt;if(run&&this.g<0)die('The duck saw you move.')}
+  if(run)this.y-=75*dt;
+  if(this.y<150)win()},
+ draw(){box(0,135,W,6,'#fff');em(['🌳','🤔','🦆'][this.look],180,95,70);
+  text(['Go!','Duck is turning…','FREEZE!'][this.look],180,40,24,['#fff','#ffe14d','#ff5a5a'][this.look]);sabina(180,this.y)}},
+
+{name:'Cake or Bomb',tip:'Catch 10 cakes. Touch one bomb and it is over.',bg:'#d9598c',
+ init(){this.s=0;this.a=[];this.w=0},
+ update(dt){follow(dt);py=560;this.w-=dt;
+  if(this.w<0){this.w=.55;this.a.push({x:R(25,335),y:-20,b:Math.random()<.35})}
+  for(const o of this.a){o.y+=250*dt;if(!o.got&&hit(px,py,o.x,o.y,32)){o.got=1;if(o.b)die('That was not a cake.');else this.s++}}
+  this.a=this.a.filter(o=>!o.got&&o.y<660);if(this.s>=10)win()},
+ draw(){this.a.forEach(o=>em(o.b?'💣':'🍰',o.x,o.y));sabina(px,py);text(this.s+' / 10 cakes',180,60)}},
+
+{name:'Sheep Stampede',tip:'Tap to jump over the sheep for 18 seconds.',bg:'#4f9fd6',
+ init(){this.t=18;this.a=[];this.w=1;this.y=480;this.v=0},
+ tap(){if(this.y>=480)this.v=-620},
+ update(dt){this.t-=dt;this.w-=dt;this.v+=1700*dt;this.y=Math.min(480,this.y+this.v*dt);
+  if(this.w<0){this.w=R(1,1.7);this.a.push({x:390})}
+  for(const o of this.a){o.x-=240*dt;if(hit(70,this.y,o.x,485,30))die('Trampled by fluff.')}
+  if(this.t<=0)win()},
+ draw(){box(0,502,W,138,'#4c9a45');this.a.forEach(o=>em('🐑',o.x,485));sabina(70,this.y);text(Math.ceil(this.t)+'s',180,60)}},
+
+{name:'Frog Memory',tip:'Memorise the lily pads, then tap them in order from the bottom.',bg:'#1f6f8b',
+ init(){this.p=Array.from({length:6},()=>I(3));this.i=0;this.t=4},
+ update(dt){this.t-=dt},
+ tap(a,b){if(this.t>0)return;const row=5-Math.floor((b-120)/70),col=Math.floor(a/120);
+  if(row!==this.i)return;
+  if(col!==this.p[row])return die('Splash! The crocodile says hello.');
+  if(++this.i===6)win()},
+ draw(){for(let r=0;r<6;r++)for(let k=0;k<3;k++){const y=155+(5-r)*70,ok=this.p[r]===k&&(this.t>0||r<this.i);
+   em(ok?'🐸':'🍃',60+k*120,y,44)}
+  text(this.t>0?'Memorise! '+Math.ceil(this.t):'Your turn',180,60);sabina(180,590)}},
+
+{name:'Goose Chase',tip:'Grab 6 golden keys while the angry goose hunts you.',bg:'#8c6a3f',
+ init(){this.g={x:180,y:120};this.s=0;this.k={x:80,y:300}},
+ update(dt){follow(dt);const g=this.g,d=Math.hypot(px-g.x,py-g.y)||1,v=85+this.s*14;
+  g.x+=(px-g.x)/d*v*dt;g.y+=(py-g.y)/d*v*dt;
+  if(d<30)die('HONK. The goose got you.');
+  if(hit(px,py,this.k.x,this.k.y,32)){this.s++;this.k={x:R(30,330),y:R(120,600)};if(this.s>=6)win()}},
+ draw(){em('🔑',this.k.x,this.k.y);em('🪿',this.g.x,this.g.y,46);sabina(px,py);text(this.s+' / 6 keys',180,60)}},
+
+{name:'Colour Chaos',tip:'Tap the colour of the INK, not the word. 8 in a row.',bg:'#2b2b44',
+ cols:[['RED','#ff4d4d'],['BLUE','#4da6ff'],['GREEN','#4ddb6a'],['YELLOW','#ffe14d']],
+ init(){this.s=0;this.next()},
+ next(){this.word=I(4);this.ink=(this.word+1+I(3))%4;this.t=3},
+ update(dt){this.t-=dt;if(this.t<0)die('Too slow!')},
+ tap(a,b){if(b<380)return;const k=(a>180?1:0)+(b>500?2:0);
+  if(k!==this.ink)return die('Your brain betrayed you.');
+  if(++this.s>=8)win();else this.next()},
+ draw(){text(this.s+' / 8',180,60);text(this.cols[this.word][0],180,230,60,this.cols[this.ink][1]);
+  box(30,300,300*Math.max(0,this.t/3),10,'#fff');
+  this.cols.forEach((col,k)=>box(12+(k%2)*174,385+Math.floor(k/2)*120,162,108,col[1]))}},
+
+{name:'Deadly Disco',tip:'Tap a tile matching the called colour before the music stops.',bg:'#14142b',
+ cols:['#ff4fa3','#31d6c4','#ffb02e','#8f6bff'],names:['PINK','TEAL','ORANGE','PURPLE'],
+ init(){this.s=0;this.next()},
+ next(){this.g=Array.from({length:16},()=>I(4));this.want=this.g[I(16)];this.max=this.t=2.6-this.s*.2;this.pos=this.pos??5},
+ tap(a,b){const k=Math.floor((a-20)/80),r=Math.floor((b-180)/80);if(k>=0&&k<4&&r>=0&&r<4)this.pos=r*4+k},
+ update(dt){this.t-=dt;if(this.t<0){if(this.g[this.pos]!==this.want)return die('The floor vanished.');
+  if(++this.s>=8)win();else this.next()}},
+ draw(){this.g.forEach((v,i)=>box(22+(i%4)*80,182+Math.floor(i/4)*80,76,76,this.cols[v]));
+  sabina(60+(this.pos%4)*80,220+Math.floor(this.pos/4)*80);
+  text('Stand on '+this.names[this.want],180,110,28,this.cols[this.want]);text(this.s+' / 8',180,50);
+  box(30,140,300*Math.max(0,this.t/this.max),10,'#fff')}},
+
+{name:'Rocket Toaster',tip:'Tap to boost your toaster through 10 gaps.',bg:'#e0763a',
+ init(){this.y=300;this.v=0;this.s=0;this.a=[];this.w=0},
+ tap(){this.v=-330},
+ update(dt){this.v+=900*dt;this.y+=this.v*dt;this.w-=dt;
+  if(this.w<0){this.w=1.7;this.a.push({x:390,g:R(190,450)})}
+  for(const o of this.a){o.x-=150*dt;
+   if(Math.abs(o.x-90)<40&&Math.abs(this.y-o.g)>75)die('Toast. Literally.');
+   if(!o.p&&o.x<50){o.p=1;this.s++}}
+  if(this.y>630||this.y<0)die('Lost in the kitchen.');
+  if(this.s>=10)win()},
+ draw(){this.a.forEach(o=>{box(o.x-25,0,50,o.g-90,'#5a2d1a');box(o.x-25,o.g+90,50,H,'#5a2d1a')});
+  em('🍞',90,this.y-20,26);sabina(90,this.y+4);em('🔥',90,this.y+32,24);text(this.s+' / 10',180,50,28)}},
+
+{name:'The Jelly King',tip:'Final boss! Drag to dodge. Sabina throws spoons automatically.',bg:'#7a1f3d',
+ init(){this.hp=60;this.shots=[];this.a=[];this.w=1;this.s=0;this.bx=180;this.t=0},
+ update(dt){follow(dt);this.t+=dt;this.bx=180+Math.sin(this.t*1.3)*120;this.w-=dt;this.s-=dt;
+  if(this.s<0){this.s=.25;this.shots.push({x:px,y:py-25})}
+  if(this.w<0){this.w=this.hp>30?.8:.55;const ang=Math.atan2(py-140,px-this.bx);
+   for(const d of [-.35,0,.35])this.a.push({x:this.bx,y:140,vx:Math.cos(ang+d)*200,vy:Math.sin(ang+d)*200})}
+  for(const o of this.shots){o.y-=420*dt;if(!o.got&&hit(o.x,o.y,this.bx,120,45)){o.got=1;this.hp--}}
+  for(const o of this.a){o.x+=o.vx*dt;o.y+=o.vy*dt;if(hit(px,py,o.x,o.y,23))die('Jellied at the final hurdle.')}
+  this.shots=this.shots.filter(o=>!o.got&&o.y>0);this.a=this.a.filter(o=>o.y<660);
+  if(hit(px,py,this.bx,120,55))die('You hugged the jelly.');
+  if(this.hp<=0)win()},
+ draw(){em('🍮',this.bx,120,90);em('👑',this.bx,65,34);box(30,30,Math.max(0,this.hp)*5,12,'#ffe14d');
+  this.shots.forEach(o=>em('🥄',o.x,o.y,22));this.a.forEach(o=>em('🟣',o.x,o.y,20));sabina(px,py)}}
+];
+
+function start(){L=levels[n];px=180;py=540;keys={};L.pos=undefined;L.init();state='intro'}
+function press(a,b){
+  if(state==='title'){n=0;start()}
+  else if(state==='intro')state='play';
+  else if(state==='play')L.tap&&L.tap(a,b);
+  else if(state==='clear'){n++;start()}
+  else if((state==='dead'||state==='podium')&&clock>1){n=0;start()}
+  clock=0;
+}
+function point(e){const r=c.getBoundingClientRect();return[(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height]}
+let last0,lx,ly;
+c.onpointerdown=e=>{e.preventDefault();down=true;[lx,ly]=point(e);press(lx,ly)};
+c.onpointermove=e=>{if(!down)return;const[a,b]=point(e);if(state==='play'){px+=a-lx;py+=b-ly}lx=a;ly=b};
+onpointerup=onpointercancel=()=>down=false;
+onkeydown=e=>{if(e.key===' '||e.key.startsWith('Arrow'))e.preventDefault();keys[e.key]=true;
+  if(!e.repeat&&(e.key===' '||e.key==='Enter'))press(-1,-1)};
+onkeyup=e=>keys[e.key]=false;
+onblur=()=>{keys={};down=false};
+
+function wrap(s,b){let line='';for(const w of s.split(' ')){if((line+w).length>28){text(line,180,b,18);b+=28;line=''}line+=w+' '}text(line,180,b,18)}
+function frame(now){
+  const dt=Math.min(.033,(now-(last0??now))/1000);last0=now;clock+=dt;
+  if(state==='play')L.update(dt);
+  if(state==='title'){box(0,0,W,H,'#241445');text('SABINA',180,150,64,'#ffd23f');text('One life. Ten games.',180,215,24);
+    em('👧',180,340,110);em('🏆',180,450,60);text('Tap to begin',180,560,24)}
+  else if(state==='podium'){box(0,0,W,H,'#241445');
+    for(let i=0;i<40;i++)em(['🎉','✨','💰'][i%3],(i*97)%360,(i*53+clock*90)%660,20);
+    box(120,400,120,160,'#ffd23f');box(20,460,100,100,'#c9c9d6');box(240,490,100,70,'#c98a4b');
+    text('1',180,470,60,'#241445');em('👧',180,365,70);text('CHAMPION SABINA!',180,110,30,'#ffd23f');
+    text('Grand prize: £1,000,000',180,170,22);text('(and a lifetime of cake)',180,205,18);text('Tap to play again',180,600)}
+  else{box(0,0,W,H,L.bg);L.draw();
+    if(state!=='play'){box(0,0,W,H,'#000b');
+      if(state==='intro'){text('Level '+(n+1)+' of 10',180,200,20,'#ffd23f');text(L.name,180,250,30);wrap(L.tip,320);text('Tap to start',180,480)}
+      if(state==='clear'){em('⭐',180,220,80);text('Sabina survived!',180,330,30,'#ffd23f');text('Tap for the next game',180,440)}
+      if(state==='dead'){em('💀',180,200,80);text('GAME OVER',180,300,40,'#ff5a5a');wrap(L.why,360);text('You reached level '+(n+1),180,440);text('Tap to restart from level 1',180,520,18)}}}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
